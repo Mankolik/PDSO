@@ -603,7 +603,7 @@ function buildHTML(state, parserSrc) {
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f7;--mut:#8e8e93;--line:#2c2c2e;--acc:#3b9bff;--now:#0d2847;--brk:#f0a43a;--grp:#ff7a1a;--fr:#37b24d}}
 *{box-sizing:border-box}body{margin:0;font:15px/1.35 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 76px)}
 h1{font-size:26px;margin:4px 2px 2px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:18px 6px 6px;font-weight:600}
-.top{display:flex;justify-content:space-between;align-items:center}.meta{color:var(--mut);font-size:12px;margin:0 2px 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}.top h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top>span{white-space:nowrap;flex-shrink:0}.top .btn{padding:8px 10px}.meta{color:var(--mut);font-size:12px;margin:0 2px 8px}
 .btn{border:0;background:var(--card);color:var(--acc);font:inherit;font-weight:600;padding:8px 12px;border-radius:10px;text-decoration:none;display:inline-block}
 .card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .big{font-size:28px;font-weight:700;letter-spacing:-.01em}.sub{color:var(--mut)}
@@ -628,7 +628,7 @@ input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-radius:12p
 .pill{display:inline-block;background:var(--line);border-radius:8px;padding:2px 7px;margin:2px 3px 0 0;font-size:13px}
 .grid2{display:grid;grid-template-columns:62px 1fr 1fr;gap:0 8px;font-size:14px}.grid2>div{padding:6px 0;border-top:1px solid var(--line)}
 .viewing{display:flex;justify-content:space-between;align-items:center;background:var(--acc);color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:600}
-.viewing a{color:#fff}
+.viewing{gap:8px}.viewing>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewing a{color:#fff;white-space:nowrap;flex-shrink:0}
 .hide{display:none}
 #status{position:sticky;top:0;z-index:5;background:var(--acc);color:#fff;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-weight:600;font-size:14px}
 #status:empty{display:none}
@@ -638,7 +638,7 @@ input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-radius:12p
 .pill{cursor:pointer}[data-act]{cursor:pointer}
 a{color:var(--acc);text-decoration:none}.seg button{white-space:nowrap;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 4px}.chip{border:0;border-radius:16px;padding:7px 12px;background:var(--card);color:var(--fg);font:600 14px -apple-system,system-ui}.chip span{color:var(--mut);font-weight:500}.chip.on{background:var(--acc);color:#fff}.chip.on span{color:#dce9ff}
-.cal .dim{opacity:.55}.pill.me{background:var(--acc);color:#fff}.pill.fr{background:var(--fr);color:#fff}.pill.fr.mutp{opacity:1}.frn{color:var(--fr);font-weight:600}.pill.grp{background:var(--grp);color:#fff;font-weight:600}.pill.mutp{opacity:.5}
+.cal .dim{opacity:.55}.pill.me{background:var(--acc);color:#fff}.pill.fr{box-shadow:inset 0 -2.5px 0 var(--fr)}.frn{text-decoration:underline;text-decoration-color:var(--fr);text-decoration-thickness:2px;text-underline-offset:2px}.pill.grp{background:var(--grp);color:#fff;font-weight:600}.pill.mutp{opacity:.5}
 </style></head><body>
 <div id="status">Starting…</div><div id="app"></div>
 <script>window.onerror=function(m,s,l){var e=document.getElementById('status');if(e)e.textContent='App error: '+m+' (line '+l+')';};</script>
@@ -729,11 +729,11 @@ function whoHTML(b,n){const ss=segs(b,n);const other=b.role==='EC'?'PC':'EC';con
 
 function header(title){
   const f=S.fetchedAt?new Date(S.fetchedAt):null;
-  return '<div class="top"><h1>'+esc(title)+'</h1><span>'+(S.me?'<a class="btn" href="#" data-act="mepage" aria-label="Who are you">⚙</a> ':'')+'<a class="btn" href="app://files" aria-label="Original PDFs">📄</a> <a class="btn" href="app://refresh">↻</a></span></div>'+
+  return '<div class="top"><h1>'+esc(title)+'</h1><span>'+(S.me?'<a class="btn" href="#" data-act="mepage" aria-label="Who are you">⚙</a> ':'')+'<a class="btn" href="#" data-act="find" aria-label="Find someone">🔍</a> <a class="btn" href="app://files" aria-label="Original PDFs">📄</a> <a class="btn" href="app://refresh">↻</a></span></div>'+
   '<div class="meta">'+(R?'Roster '+R.date.split('-').reverse().join('.')+' · printed '+esc(R.printed):'No roster')+(f?' · fetched '+f.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}):'')+'</div>'+
   (S.needLogin?'<div class="card login"><b>Sign in to PDSO</b><div class="sub" style="margin:4px 0 10px">PDSO uses your PANSA Microsoft account. You’ll see Microsoft’s own sign-in page – sign in as usual and the app comes back by itself. Tip: answer “Yes” to “Stay signed in?” so the app can renew the session on its own. The app never sees or stores your password.</div><a class="btn" style="background:var(--acc);color:#fff;width:100%;text-align:center" href="app://login">Sign in with Microsoft</a></div>':'')+
   (S.errors||[]).map(e=>'<div class="warn">'+esc(e)+'</div>').join('')+
-  (sel!==me&&sel&&tab!=='me'?'<div class="viewing"><span>Viewing '+esc(sel.label)+'</span>'+(frOn&&sel.q?'<a href="#" data-act="friend" data-k="'+esc(qkey(sel.q))+'" style="color:var(--fr);font-weight:600">'+(isFriend(sel.q)?'★ Friend':'☆ Friend')+'</a>':'')+'<a href="#" data-act="back">Back to me</a></div>':'')
+  (sel!==me&&sel&&tab!=='me'?'<div class="viewing"><span>Viewing '+esc(sel.label)+'</span>'+(frOn&&sel.q?'<a href="#" data-act="friend" data-k="'+esc(qkey(sel.q))+'" style="color:#fff;background:rgba(255,255,255,.22);border-radius:8px;padding:3px 9px;text-decoration:none">'+(isFriend(sel.q)?'★ Friend':'☆ Friend')+'</a>':'')+'<a href="#" data-act="back">Back</a></div>':'')
 }
 function blockLabel(b){return '<span class="sec">'+b.sector+'</span><span class="role">'+b.role+'</span>'}
 const offWord=k=>k==='free'?'free':'break';
@@ -757,6 +757,27 @@ function meResults(el){
   const n=norm(qText);
   const list=Q.persons.filter(p=>!n||norm(qname(p)).includes(n)).sort((a,b)=>qname(a).localeCompare(qname(b),'pl'));
   el.innerHTML='<div class="card" style="margin-top:10px">'+(list.length?list.slice(0,80).map(p=>'<div class="row" data-act="setme" data-s="'+esc(p.surname)+'" data-f="'+esc(p.first)+'"><span style="flex:1"><b>'+esc(qname(p))+'</b>'+(p.st?'<span class="who">'+esc(p.st)+'</span>':'')+'</span><span class="sub">›</span></div>').join(''):'<div class="sub">No match.</div>')+'</div>';
+}
+
+// ---------- FIND SOMEONE: search everyone (daily roster + schedule) by name or position number
+function findPage(){
+  let h=header('Find someone');
+  h+='<input id="q" data-search="find" placeholder="Surname or position number" value="'+esc(qText)+'" autocomplete="off" autocapitalize="characters"><div id="res"></div>';
+  return h+'<div class="meta">Tap a name to see their day: positions, who they sit with and when'+(R?'':' (no daily roster loaded – schedule only)')+'</div>';
+}
+function findResults(el){
+  const raw=qText.trim(),n=norm(raw);if(!n){el.innerHTML='';return}
+  const num=/^(\\d{1,3}|tm\\d+)$/i.test(raw)?raw.toLowerCase():null, iso=TODAY();
+  const rp=e=>R?R.people.find(p=>!p.vacant&&norm(p.name)===norm(e.label)):null;
+  const hits=all.map((e,i)=>({e,i,r:rp(e)})).filter(({e})=>num?(e.nums.includes(num)||e.student===num||e.assessor===num):norm(e.label).includes(n));
+  hits.sort((a,b)=>(!!b.r-!!a.r)||a.e.label.localeCompare(b.e.label,'pl'));
+  el.innerHTML='<div class="card" style="margin-top:10px">'+(hits.length?hits.slice(0,60).map(({e,i,r})=>{
+    const k=e.q?P.personDay(e.q,iso):null;
+    const today=r?(r.shift?r.shift.start+'–'+r.shift.end:'on the roster')+(e.nums.length?' · '+e.nums.map(numLabel).join(', '):'')+(r.tm&&!e.nums.some(isTMnum)?' · TM':r.student?' · PK':r.assessor?' · (A)':'')
+      :k&&k.type==='shift'?'schedule: '+fmt(k.start)+'–'+fmt(k.end):k&&k.type==='free'?'off today':k&&k.type==='leave'?'on leave':k&&k.type==='nonop'?'not operational ('+k.why+')':'';
+    return '<div class="row" data-act="lookat" data-i="'+i+'"><span style="flex:1"><b'+(e.q&&isFriend(e.q)?' class="frn"':'')+'>'+esc(e.label)+'</b>'+
+      '<span class="who">'+esc([e.q&&e.q.st,today].filter(Boolean).join(' · '))+'</span></span><span class="sub">›</span></div>'}).join('')
+    :'<div class="sub">No match.</div>')+'</div>';
 }
 
 // ---------- TODAY
@@ -1077,9 +1098,9 @@ function render(){
   const nav=document.querySelector('.tabs');nav.classList.toggle('hide',!S.me);
   nav.querySelector('[data-t="off"]').style.display=offOn?'':'none';
   nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===page));
-  document.getElementById('app').innerHTML=page==='me'?mePage():page==='today'?today():page==='cal'?cal():page==='off'?offTab():swapTab();
+  document.getElementById('app').innerHTML=page==='me'?mePage():page==='today'?today():page==='cal'?cal():page==='off'?offTab():page==='find'?findPage():swapTab();
   const q=document.getElementById('q');
-  if(q){const res=document.getElementById('res');const run=()=>q.dataset.search==='grp'?grpResults(res):meResults(res);q.oninput=()=>{qText=q.value;run()};run()}
+  if(q){const res=document.getElementById('res');const run=()=>q.dataset.search==='grp'?grpResults(res):q.dataset.search==='find'?findResults(res):meResults(res);q.oninput=()=>{qText=q.value;run()};run()}
   window.__ok=1;
 }
 document.addEventListener('click',ev=>{
@@ -1106,6 +1127,8 @@ document.addEventListener('click',ev=>{
     case 'spick':swapPick=swapPick&&swapPick.k===d.k&&swapPick.v===d.v?null:{k:d.k,v:d.v};break;
     case 'view':{const e=entryOfQ(d.k);if(e){sel=e;sectT=null;calMonth=calDay?calDay.slice(0,7):null;calDay=null;tab='cal';top()}break}
     case 'mepage':tab='me';qText='';break;
+    case 'find':tab='find';qText='';top();break;
+    case 'lookat':{const e=all[+d.i];if(e){sel=e;sectT=null;sectManual=false;calDay=null;tab='today';qText='';top()}break}
     case 'copy':window.__debug=debugText();location.href='app://copy';return;
     case 'setme':tab='today';qText='';setStatus('Switching…');location.href='app://setme?s='+encodeURIComponent(d.s)+'&f='+encodeURIComponent(d.f);return;
   }
@@ -1704,7 +1727,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120802;
+const VERSION = 2026120803;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
