@@ -1216,11 +1216,20 @@ async function update(state, log, view, list) {
   // Keep the original PDFs so they can be opened from the app (📄)
   for (const [k, f] of Object.entries(dl.files)) if (f && f.pdf && f.b64) { try { fm.write(F(k + '.pdf'), Data.fromBase64String(f.b64)); } catch (e) { log(`Could not save ${k}.pdf: ${e.message}`); } }
   const parsed = await parseAll(dl.files, log);
+  // Until PDSO publishes the next one, grafik_jutro.pdf is still the previous "tomorrow" (= today or older).
+  // Only take it when it's dated the day after today's roster – otherwise it would overwrite today's with an older copy.
+  if (parsed.tomorrow && parsed.tomorrow.pdf) {
+    const today = parsed.roster && parsed.roster.pdf && parsed.roster.data.date, tmr = parsed.tomorrow.data.date;
+    if (!today || !tmr || tmr !== P.addDays(today, 1)) {
+      log('Tomorrow’s roster not out yet' + (tmr ? ` (the file still shows ${tmr.split('-').reverse().join('.')})` : ''));
+      delete parsed.tomorrow;
+    }
+  }
   for (const k of ['roster', 'tomorrow']) {
     const r = parsed[k], f = dl.files[k];
     if (r && r.pdf && r.data.date && f && f.b64) { try { fm.write(F(`roster-${r.data.date}.pdf`), Data.fromBase64String(f.b64)); } catch (e) {} }
   }
-  if (parsed.tomorrow && parsed.tomorrow.pdf) log('Tomorrow’s roster: ' + (parsed.tomorrow.data.date || '?'));
+  if (parsed.tomorrow && parsed.tomorrow.pdf) log('Tomorrow’s roster: ' + parsed.tomorrow.data.date.split('-').reverse().join('.'));
   const ign = parsed.roster && parsed.roster.pdf && parsed.roster.data.ignored;
   if (ign && ign.length) log('Roster: skipped rows that are not people: ' + ign.join(', '));
   for (const [k, v] of Object.entries(parsed)) if (!isRosterKey(k) && v && v.pdf && v.data) {
@@ -1273,7 +1282,7 @@ function apply(state, res) {
   const errors = [];
   if (res.roster && res.roster.pdf && res.roster.data.date) {
     state.rosters = keepRosters(state, res.roster.data);
-    if (res.tomorrow && res.tomorrow.pdf && res.tomorrow.data.date) state.rosters = keepRosters(state, res.tomorrow.data);
+    if (res.tomorrow && res.tomorrow.pdf && res.tomorrow.data.date === P.addDays(res.roster.data.date, 1)) state.rosters = keepRosters(state, res.tomorrow.data);
     state.roster = P.pickRoster(state.rosters, new Date());
   } else errors.push('Could not read today’s roster' + (res.roster && res.roster.error ? ': ' + res.roster.error : '') + ' – see Log.');
   const qs = QUARTERS.map(([k]) => res[k]).filter(r => r && r.pdf).map(r => r.data);
@@ -1732,7 +1741,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120805;
+const VERSION = 2026120806;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
