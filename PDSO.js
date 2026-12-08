@@ -14,6 +14,7 @@ const CALENDAR_NAME = 'PDSO';               // iPhone calendar that gets your sh
 
 const BASE = 'https://pdso.cloud.pansa.pl';
 const ROSTER_URL = BASE + '/grafik/acc_dzien/grafik_dzisiaj.pdf';
+const TOMORROW_URL = BASE + '/grafik/acc_dzien/grafik_jutro.pdf';   // tomorrow's roster, once it's published
 const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
 function PDSOParser() {
@@ -1166,7 +1167,8 @@ try { for (const k of ['pdso-grafik.login', 'pdso-grafik.password']) if (Keychai
 // ------------------------------------------------------------------ PDSO access through a browser view (Microsoft sign-in)
 const MS_HOST = 'login.microsoftonline.com';
 const sleep = (ms) => new Promise(r => Timer.schedule(ms, false, r));
-const LIST_ALL = () => [['roster', ROSTER_URL], ...QUARTERS];
+const LIST_ALL = () => [['roster', ROSTER_URL], ['tomorrow', TOMORROW_URL], ...QUARTERS];
+const isRosterKey = (k) => k === 'roster' || k === 'tomorrow';
 
 async function hrefOf(view) { try { return String(await withTimeout(view.evaluateJavaScript('location.href'), 4000, 'href')); } catch (e) { return ''; } }
 
@@ -1214,12 +1216,14 @@ async function update(state, log, view, list) {
   // Keep the original PDFs so they can be opened from the app (📄)
   for (const [k, f] of Object.entries(dl.files)) if (f && f.pdf && f.b64) { try { fm.write(F(k + '.pdf'), Data.fromBase64String(f.b64)); } catch (e) { log(`Could not save ${k}.pdf: ${e.message}`); } }
   const parsed = await parseAll(dl.files, log);
-  if (parsed.roster && parsed.roster.pdf && parsed.roster.data.date && dl.files.roster && dl.files.roster.b64) {
-    try { fm.write(F(`roster-${parsed.roster.data.date}.pdf`), Data.fromBase64String(dl.files.roster.b64)); } catch (e) {}
+  for (const k of ['roster', 'tomorrow']) {
+    const r = parsed[k], f = dl.files[k];
+    if (r && r.pdf && r.data.date && f && f.b64) { try { fm.write(F(`roster-${r.data.date}.pdf`), Data.fromBase64String(f.b64)); } catch (e) {} }
   }
+  if (parsed.tomorrow && parsed.tomorrow.pdf) log('Tomorrow’s roster: ' + (parsed.tomorrow.data.date || '?'));
   const ign = parsed.roster && parsed.roster.pdf && parsed.roster.data.ignored;
   if (ign && ign.length) log('Roster: skipped rows that are not people: ' + ign.join(', '));
-  for (const [k, v] of Object.entries(parsed)) if (k !== 'roster' && v && v.pdf && v.data) {
+  for (const [k, v] of Object.entries(parsed)) if (!isRosterKey(k) && v && v.pdf && v.data) {
     const q = v.data, found = P.findMe(q, settings.me);
     log(`${k.toUpperCase()}: ${q.persons.length} people, months ${q.months.join(', ')}` + (settings.me ? `; ${settings.me.surname}: ${found ? 'found' : 'NOT FOUND'}` : ''));
     if (settings.me && !found) log('Pages (page:month/people): ' + (q.diag || []).join(' '));
@@ -1245,7 +1249,7 @@ const s=atob(${JSON.stringify(f.b64)});const b=new Uint8Array(s.length);for(let 
 const doc=await lib.getDocument({data:b,isEvalSupported:false}).promise;const items=[];
 for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const vp=pg.getViewport({scale:1});const tc=await pg.getTextContent();
  for(const it of tc.items){if(it.str&&it.str.trim())items.push({p,s:it.str,x:it.transform[4],y:vp.height-it.transform[5],w:it.width})}}
-completion(JSON.stringify({pdf:true,data:${k === 'roster' ? 'P.parseRoster(items)' : 'P.parseQuarter(items)'}}))
+completion(JSON.stringify({pdf:true,data:${isRosterKey(k) ? 'P.parseRoster(items)' : 'P.parseQuarter(items)'}}))
 }catch(e){completion(JSON.stringify({pdf:false,error:String(e&&e.message||e)}))}})();0`;
     out[k] = JSON.parse(await withTimeout(wv.evaluateJavaScript(js, true), 60000, 'Reading ' + k));
     if (out[k].error) log(`Could not read ${k}: ${out[k].error}`);
@@ -1259,7 +1263,7 @@ function keepRosters(state, fresh) {
   const rs = { ...(state.rosters || {}) };
   if (state.roster && state.roster.date && !rs[state.roster.date]) rs[state.roster.date] = state.roster;   // older saves
   rs[fresh.date] = fresh;
-  const keep = Object.keys(rs).sort().slice(-3);
+  const keep = Object.keys(rs).sort().slice(-4);   // yesterday (until 5:00), today, tomorrow, + one spare
   for (const d of Object.keys(rs)) if (!keep.includes(d)) { delete rs[d]; try { fm.remove(F(`roster-${d}.pdf`)); } catch (e) {} }
   return rs;
 }
@@ -1269,6 +1273,7 @@ function apply(state, res) {
   const errors = [];
   if (res.roster && res.roster.pdf && res.roster.data.date) {
     state.rosters = keepRosters(state, res.roster.data);
+    if (res.tomorrow && res.tomorrow.pdf && res.tomorrow.data.date) state.rosters = keepRosters(state, res.tomorrow.data);
     state.roster = P.pickRoster(state.rosters, new Date());
   } else errors.push('Could not read today’s roster' + (res.roster && res.roster.error ? ': ' + res.roster.error : '') + ' – see Log.');
   const qs = QUARTERS.map(([k]) => res[k]).filter(r => r && r.pdf).map(r => r.data);
@@ -1558,7 +1563,9 @@ async function showFiles(state) {
   const dmy = (d) => d.split('-').reverse().join('.'), rosterOf = {};
   for (const d of Object.keys(state.rosters || {}).sort().reverse()) {
     const p = F(`roster-${d}.pdf`);
-    if (fm.fileExists(p)) { items.push(['Daily roster ' + dmy(d) + (state.roster && state.roster.date === d ? ' (shown now)' : ''), p]); rosterOf[p] = state.rosters[d]; }
+    const wd = P.workDay(new Date()), rel = d === wd ? ' (today)' : d === P.addDays(wd, 1) ? ' (tomorrow)' : d === P.addDays(wd, -1) ? ' (yesterday)' : null;
+    if (rel === null && d < wd) continue;   // older ones stay saved for the 5:00 switch but aren't listed
+    if (fm.fileExists(p)) { items.push(['Daily roster ' + dmy(d) + (rel || ''), p]); rosterOf[p] = state.rosters[d]; }
   }
   if (!Object.keys(rosterOf).length && fm.fileExists(F('roster.pdf'))) { items.push(['Daily roster' + (state.roster && state.roster.date ? ' ' + dmy(state.roster.date) : ''), F('roster.pdf')]); rosterOf[F('roster.pdf')] = state.roster; }
   for (const [k] of QUARTERS) {
@@ -1727,7 +1734,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120803;
+const VERSION = 2026120804;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
