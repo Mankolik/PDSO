@@ -1557,25 +1557,23 @@ async function openPdf(path, query, isRoster) {
 // The original PDFs as downloaded from PDSO, shown full screen
 async function showFiles(state) {
   const yr = new Date().getFullYear();
-  const when = (p) => { try { const d = fm.modificationDate(p); return d ? d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { return ''; } };
   const items = [];
   // daily rosters, newest first (the next day's often comes out the evening before)
   const dmy = (d) => d.split('-').reverse().join('.'), rosterOf = {};
   for (const d of Object.keys(state.rosters || {}).sort().reverse()) {
     const p = F(`roster-${d}.pdf`);
-    const wd = P.workDay(new Date()), rel = d === wd ? ' (today)' : d === P.addDays(wd, 1) ? ' (tomorrow)' : d === P.addDays(wd, -1) ? ' (yesterday)' : null;
+    const wd = P.workDay(new Date()), rel = d === wd ? 'Today' : d === P.addDays(wd, 1) ? 'Tomorrow' : d === P.addDays(wd, -1) ? 'Yesterday' : null;
     if (rel === null && d < wd) continue;   // older ones stay saved for the 5:00 switch but aren't listed
-    if (fm.fileExists(p)) { items.push(['Daily roster ' + dmy(d) + (rel || ''), p]); rosterOf[p] = state.rosters[d]; }
+    if (fm.fileExists(p)) { items.push([(rel || 'Roster') + ' · ' + +d.slice(8) + '.' + +d.slice(5, 7), p]); rosterOf[p] = state.rosters[d]; }
   }
   if (!Object.keys(rosterOf).length && fm.fileExists(F('roster.pdf'))) { items.push(['Daily roster' + (state.roster && state.roster.date ? ' ' + dmy(state.roster.date) : ''), F('roster.pdf')]); rosterOf[F('roster.pdf')] = state.roster; }
   for (const [k] of QUARTERS) {
     const p = F(k + '.pdf'), n = +k.slice(1);
-    if (fm.fileExists(p)) items.push([`Quarterly schedule Q${n} ${n < QN ? yr + 1 : yr}`, p]);
+    if (fm.fileExists(p)) items.push([`Schedule Q${n}` + (n < QN ? ` ${yr + 1}` : ''), p]);
   }
   if (!items.length) return say('Original files', 'No PDFs saved yet – tap ↻ to download them, then try again.');
   const a = new Alert();
-  a.title = 'Open the original PDF';
-  a.message = items.map(([t, p]) => `${t}: downloaded ${when(p)}`).join('\n');
+  a.title = 'Open PDF';
   for (const [t] of items) a.addAction(t);
   a.addCancelAction('Cancel');
   const i = await a.presentSheet();
@@ -1734,7 +1732,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120804;
+const VERSION = 2026120805;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
