@@ -1137,6 +1137,9 @@ document.addEventListener('click',ev=>{
 });
 // New data from the app, without reloading the page
 window.__load=function(newS){init(newS);render();setStatus('');return 1};
+// back from the background: move the clock on and redraw (unless you're typing in a search box)
+window.__wake=function(){NOW=new Date();const a=document.activeElement;if(!a||a.tagName!=='INPUT')render();return 1};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&window.__ok===1)window.__wake()});
 try{init(S);render();setStatus('')}catch(err){setStatus('App error: '+err.message)}
 </script></body></html>`;
 }
@@ -1733,15 +1736,28 @@ async function runApp() {
   const presented = wv.present(true);
   await sleep(450);
   await show();
+  // Coming back after a while: iOS may have thrown the page away to free memory (the black screen) – draw it again;
+  // if it's still there, just move its clock on. Data older than 2 h is refreshed too. Runs only while the app is open.
+  let lastTick = Date.now(), checking = false;
+  const watchdog = Timer.schedule(4000, true, async () => {
+    const gap = Date.now() - lastTick; lastTick = Date.now();
+    if (mode !== 'app' || checking) return;
+    checking = true;
+    try {
+      if (!(await isUp())) { console.log('Page was gone – drawing it again'); pageReady = false; await show(); }
+      else if (gap > 30000) await wv.evaluateJavaScript('window.__wake?window.__wake():0').catch(() => {});
+      if (gap > 30000 && !busy && (!state.fetchedAt || Date.now() - new Date(state.fetchedAt) > 2 * 3600e3)) refresh();
+    } catch (e) {} finally { checking = false; }
+  });
   await sleep(250);
   await refresh();
   await presented;
-  mode = 'closed'; if (poll) poll.invalidate();
+  mode = 'closed'; if (poll) poll.invalidate(); watchdog.invalidate();
 }
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120901;
+const VERSION = 2026121001;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
@@ -1820,11 +1836,10 @@ async function updatesMenu() {
 
 // ===================================================================== widget
 async function runWidget() {
+  // Draw from what the app saved – no downloading here. A widget gets little memory and time, and a full PDSO
+  // download + PDF read often got it killed halfway (stale widget, and iOS then refreshes it less). Rosters come
+  // from the app, including tomorrow's, which the widget switches to at 5:00 by itself.
   const state = readJSON('state.json', { roster: null, quarter: null });
-  try {
-    // Best effort: widgets get little memory, so a failed refresh just means "show the saved copy".
-    await withTimeout(update(state, () => {}, new WebView(), [['roster', ROSTER_URL]]), 50000, 'Widget refresh');
-  } catch (e) {}
   state.needLogin = !!settings.needLogin; // only the app decides that a sign-in is needed
 
   const w = new ListWidget();
@@ -1887,10 +1902,21 @@ async function runWidget() {
     const f = state.fetchedAt ? new Date(state.fetchedAt) : null;
     txt(w, (R ? 'printed ' + R.printed : '') + (f ? ' · updated ' + f.toTimeString().slice(0, 5) : ''), 10, mut);
   }
-  w.refreshAfterDate = new Date(Date.now() + 10 * 60000);
+  // Ask iOS to redraw when something changes: next position / break, shift start or end, next shift, the 5:00 day switch.
+  const marks = [];
+  if (rosterToday && nums.length) {
+    const base = new Date(R.date + 'T00:00:00').getTime(), at = (m) => new Date(base + m * 60000), rel = P.nowRel(R, now);
+    for (const b of P.status(R, nums, rel).blocks) { if (b.from > rel) marks.push(at(b.from)); if (b.to > rel) marks.push(at(b.to)); }
+    const sh = mine[0].shift;
+    if (sh) { let s = P.toMin(sh.start), e = P.toMin(sh.end); if (s < 360) s += 1440; if (e <= s) e += 1440; for (const m of [s, e]) if (m > rel) marks.push(at(m)); }
+  }
+  if (upcoming[0]) marks.push(new Date(new Date(upcoming[0].date + 'T00:00:00').getTime() + upcoming[0].start * 60000));
+  const five = new Date(now); five.setHours(5, 0, 30, 0); if (five <= now) five.setDate(five.getDate() + 1); marks.push(five);
+  const soonest = Math.min(...marks.map(d => d.getTime()).filter(t => t > now.getTime()));
+  w.refreshAfterDate = new Date(Math.max(now.getTime() + 5 * 60000, Math.min(soonest, now.getTime() + 60 * 60000)));
   Script.setWidget(w);
 }
 
-if (config.runsInWidget) { await autoUpdate(true); await runWidget(); }
+if (config.runsInWidget) { await runWidget(); await autoUpdate(true); }   // draw first; the occasional update check comes after
 else if (!(await autoUpdate(false))) await runApp();
 Script.complete();
