@@ -665,7 +665,7 @@ let NOW,R,Q,idx,all,me,meQ;
 let sectManual=false;   // user stepped the sector grid by hand – keep their time until a new roster arrives
 let sel=null, tab='today', calMonth=null, calDay=null, sectT=null, qText='', swapMonth=null, swapDay=null, swapPick=null;
 let grp=null, offLimit=null, calFromOff=false, offOn=null;
-let frOn=null, friends=null;   // Friends: switched on (Who are you? page) + their quarter keys   // offOn: Off together tab switched on (Who are you? page)   // "Off together": picked people (quarter keys), evening mode
+let frOn=null, friends=null;   // Starred people: switched on (Who are you? page) + their quarter keys (saved as "friends")   // offOn: Off together tab switched on (Who are you? page)   // "Off together": picked people (quarter keys), evening mode
 
 // ---------- person index (roster ∪ quarter); rebuilt whenever new data arrives
 function init(newS){
@@ -734,7 +734,7 @@ function header(title){
   '<div class="meta">'+(R?'Roster '+R.date.split('-').reverse().join('.')+' · printed '+esc(R.printed):'No roster')+(f?' · fetched '+f.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}):'')+'</div>'+
   (S.needLogin?'<div class="card login"><b>Sign in to PDSO</b><div class="sub" style="margin:4px 0 10px">PDSO uses your PANSA Microsoft account. You’ll see Microsoft’s own sign-in page – sign in as usual and the app comes back by itself. Tip: answer “Yes” to “Stay signed in?” so the app can renew the session on its own. The app never sees or stores your password.</div><a class="btn" style="background:var(--acc);color:#fff;width:100%;text-align:center" href="app://login">Sign in with Microsoft</a></div>':'')+
   (S.errors||[]).map(e=>'<div class="warn">'+esc(e)+'</div>').join('')+
-  (sel!==me&&sel&&tab!=='me'?'<div class="viewing"><span>Viewing '+esc(sel.label)+'</span>'+(frOn&&sel.q?'<a href="#" data-act="friend" data-k="'+esc(qkey(sel.q))+'" style="color:#fff;background:rgba(255,255,255,.22);border-radius:8px;padding:3px 9px;text-decoration:none">'+(isFriend(sel.q)?'★ Friend':'☆ Friend')+'</a>':'')+'<a href="#" data-act="back">Back</a></div>':'')
+  (sel!==me&&sel&&tab!=='me'?'<div class="viewing"><span>Viewing '+esc(sel.label)+'</span>'+(frOn&&sel.q?'<a href="#" data-act="friend" data-k="'+esc(qkey(sel.q))+'" style="color:#fff;background:rgba(255,255,255,.22);border-radius:8px;padding:3px 9px;text-decoration:none">'+(isFriend(sel.q)?'★ Starred':'☆ Star')+'</a>':'')+'<a href="#" data-act="back">Back</a></div>':'')
 }
 function blockLabel(b){return '<span class="sec">'+b.sector+'</span><span class="role">'+b.role+'</span>'}
 const offWord=k=>k==='free'?'free':'break';
@@ -749,7 +749,7 @@ function mePage(){
   if(!Q.persons.length)return h+'<div class="card sub">'+(S.needLogin?'Sign in above, then pick your name here.':'Getting the schedule… your name list appears here in a moment.')+'</div>'+diag(!S.needLogin);
   h+='<div class="sub" style="margin:0 4px 10px">'+(S.me?'You are <b>'+esc(S.me.surname+' '+S.me.first)+'</b>. Pick another name to switch – the widget and calendar sync follow. <a href="#" data-act="tab" data-t="today">Cancel</a>':'Pick your name. The app, the widget and the calendar sync use it. You can change it later with ⚙.')+'</div>';
   if(S.me)h+='<div class="card" style="margin-bottom:12px"><div class="row" data-act="offtoggle"><span style="flex:1"><b>Off together</b><span class="who">A tab that finds days when everyone you pick is off</span></span><span class="sub" style="color:var('+(offOn?'--acc':'--mut')+');font-weight:600">'+(offOn?'On':'Off')+'</span></div>'+
-    '<div class="row" data-act="frtoggle"><span style="flex:1"><b>Friends</b><span class="who">Mark people as friends (★ on their schedule) to see them in green</span></span><span class="sub" style="color:var('+(frOn?'--fr':'--mut')+');font-weight:600">'+(frOn?'On':'Off')+'</span></div>'+
+    '<div class="row" data-act="frtoggle"><span style="flex:1"><b>Starred people</b><span class="who">Star people (☆ on their schedule) to see them underlined in green</span></span><span class="sub" style="color:var('+(frOn?'--fr':'--mut')+');font-weight:600">'+(frOn?'On':'Off')+'</span></div>'+
     '<a class="row" href="app://updates" style="color:inherit;text-decoration:none"><span style="flex:1"><b>Updates</b><span class="who">Version '+esc(S.version||'?')+' · '+(S.updError?'last check failed':'installs new versions by itself')+'</span></span><span class="sub">›</span></a></div>';
   h+='<input id="q" data-search="me" placeholder="Your surname" value="'+esc(qText)+'" autocomplete="off" autocapitalize="characters"><div id="res"></div>';
   return h;
@@ -938,7 +938,7 @@ const nm2=p=>p.surname+(p.first?' '+p.first[0]+'.':'');
 // On the daily roster's own date we know who is TM (tm… instead of a number)
 // TM that day: a "+" shift (as Senior KRL / TM) in the schedule, or tm… on that date's daily roster
 const isTMon=(p,iso)=>!!iso&&(P.personDay(p,iso).suffix.includes('+')||!!R&&R.date===iso&&all.some(e=>e.tm&&e.q===p));
-// Friends (when switched on): green instead of grey
+// Starred people (when switched on): green underline
 const isFriend=p=>!!(frOn&&p&&friends&&friends.includes(qkey(p)));
 const friendNum=n=>{if(!frOn||!R)return false;const rp=R.people.find(x=>x.num===n&&!x.vacant);const e=rp&&idx.get(norm(rp.name));return !!(e&&isFriend(e.q))};
 const inGrp=p=>calFromOff&&!!grp&&grp.includes(qkey(p));
@@ -1741,7 +1741,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026120806;
+const VERSION = 2026120901;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };

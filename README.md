@@ -6,7 +6,7 @@ An iPhone app and widget for the ACC daily roster and quarterly schedule from PD
 - **Schedule:** your quarter at a glance. Tap a day to see who works when.
 - **Swap:** shifts you could swap (same day or another day), checked against the rotation rules.
 - **Off together** (optional): evenings when everyone you pick is free and off the next day.
-- **Friends** (optional): mark people to see them in green.
+- **Starred people** (optional): star people to see them underlined in green.
 - 📄 **Original PDFs** with find (highlight a number or name).
 
 ## Install
