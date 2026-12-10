@@ -639,7 +639,7 @@ input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-radius:12p
 .pill{cursor:pointer}[data-act]{cursor:pointer}
 a{color:var(--acc);text-decoration:none}.seg button{white-space:nowrap;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 4px}.chip{border:0;border-radius:16px;padding:7px 12px;background:var(--card);color:var(--fg);font:600 14px -apple-system,system-ui}.chip span{color:var(--mut);font-weight:500}.chip.on{background:var(--acc);color:#fff}.chip.on span{color:#dce9ff}
-.cal .dim{opacity:.55}.pill.me{background:var(--acc);color:#fff}.pill.fr{box-shadow:inset 0 -2.5px 0 var(--fr)}.frn{text-decoration:underline;text-decoration-color:var(--fr);text-decoration-thickness:2px;text-underline-offset:2px}.pill.grp{background:var(--grp);color:#fff;font-weight:600}.pill.mutp{opacity:.5}
+.cal .dim{opacity:.55}.pill.me{background:var(--acc);color:#fff}.pill.fr{box-shadow:inset 0 -2.5px 0 var(--fr)}.men{text-decoration:underline;text-decoration-color:var(--acc);text-decoration-thickness:2px;text-underline-offset:2px}.frn{text-decoration:underline;text-decoration-color:var(--fr);text-decoration-thickness:2px;text-underline-offset:2px}.pill.grp{background:var(--grp);color:#fff;font-weight:600}.pill.mutp{opacity:.5}
 </style></head><body>
 <div id="status">Starting…</div><div id="app"></div>
 <script>window.onerror=function(m,s,l){var e=document.getElementById('status');if(e)e.textContent='App error: '+m+' (line '+l+')';};</script>
@@ -713,10 +713,14 @@ const isAtag=t=>/^(mona?|upra)$/i.test(t||'');
 const whoText=(n,sh)=>{const t=traineesOf(n),a=assessorsOf(n),nm=sh?short(n):nameOf(n),f=s=>sh?s.split(' ')[0]:s;
   let out=t.length?t.map(s=>f(s)+' (PK)').join(', ')+' · OJTI '+nm:nm;
   if(a.length)out+=(monitoredBy(n).length?' (monitored)':'')+' · '+a.map(s=>f(s)+' (A)').join(', ');return out};
+// Names in the sector grid: you underlined in blue, starred people in green
+const isMeName=s=>!!S.me&&P.rosterIsMe(s,S.me);
+const gridName=n=>{const rp=R&&R.people.find(x=>x.num===n&&!x.vacant);const t=esc(short(n));return rp&&isMeName(rp.name)?'<span class="men">'+t+'</span>':friendNum(n)?'<span class="frn">'+t+'</span>':t};
+const sideNames=l=>l.map(s=>isMeName(s)?'<span class="men">'+esc(s.split(' ')[0])+'</span>':esc(s.split(' ')[0])).join(', ');
 const whoGrid=n=>{const t=traineesOf(n),a=assessorsOf(n);
-  const nm=friendNum(n)?'<span class="frn">'+esc(short(n))+'</span>':esc(short(n));
-  let h=t.length?esc(t.map(s=>s.split(' ')[0]).join(', '))+' (PK)<span class="who">OJTI '+nm+'</span>':nm;
-  if(a.length)h+='<span class="who">'+(t.length||!monitoredBy(n).length?'':'monitored · ')+esc(a.map(s=>s.split(' ')[0]).join(', '))+' (A)</span>';return h};
+  const nm=gridName(n);
+  let h=t.length?sideNames(t)+' (PK)<span class="who">OJTI '+nm+'</span>':nm;
+  if(a.length)h+='<span class="who">'+(t.length||!monitoredBy(n).length?'':'monitored · ')+sideNames(a)+' (A)</span>';return h};
 
 function rel(){return R?P.nowRel(R,NOW):null}
 function numsOf(e){return e.student?[e.student]:e.nums.length||!e.assessor?e.nums:[e.assessor]}
@@ -880,7 +884,7 @@ function sectorsNow(){
   const s=R.slots.find(x=>x.t===sectT);if(!s)return'';
   let h='<h2>All sectors</h2><div class="card"><div class="top"><a class="btn" href="#" data-act="step" data-n="-1">‹</a><b>'+fmt(sectT)+'–'+fmt(sectT+30)+(s.mapa?' · '+esc(s.mapa):'')+'</b><a class="btn" href="#" data-act="step" data-n="1">›</a></div><div class="grid2"><div></div><div class="sub">EC</div><div class="sub">PC</div>';
   for(const sec of R.sectors){const c=s.cells[sec];if(!c)continue;h+='<div class="sec">'+sec+'</div><div>'+c.EC.map(whoGrid).join(', ')+'</div><div>'+c.PC.map(whoGrid).join(', ')+'</div>'}
-  h+='</div>'+(s.dysp.length?'<div class="sub" style="margin-top:8px">Free (DYSP): '+s.dysp.map(n=>esc(short(n))).join(', ')+'</div>':'')+'</div>';
+  h+='</div>'+(s.dysp.length?'<div class="sub" style="margin-top:8px">Free (DYSP): '+s.dysp.map(gridName).join(', ')+'</div>':'')+'</div>';
   return h;
 }
 function stepT(d){sectManual=true;const times=R.slots.filter(s=>Object.keys(s.cells).length).map(s=>s.t);const i=times.indexOf(sectT)+d;if(i>=0&&i<times.length)sectT=times[i]}
@@ -1757,7 +1761,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026121001;
+const VERSION = 2026121002;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
