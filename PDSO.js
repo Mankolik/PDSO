@@ -552,12 +552,24 @@ const DAY_START_MIN = 5 * 60;
 function workDay(now) { return ymd(new Date(now.getTime() - DAY_START_MIN * 60000)); }
 // minutes from midnight at the start of `iso` until `now` (past 24:00 for the small hours of the next morning)
 function minsInto(iso, now) { return Math.floor((now - new Date(iso + 'T00:00:00')) / 60000); }
-// Of the saved daily rosters (by date), the one for the current working day; if that one isn't out yet, the newest
-// earlier one; failing that, the newest we have.
-function pickRoster(rosters, now) {
-  const ds = Object.keys(rosters || {}).sort(); if (!ds.length) return null;
+// Of the saved daily rosters (by date): only ones PDSO's "today" file has served count (todayDate = the date it served
+// last) – the copy from the "tomorrow" file is just a preview until the today file switches to it. Of those, the one for
+// the current working day; until 5:00 never a newer one; failing that, the newest.
+function pickRoster(rosters, now, todayDate) {
+  const ds = Object.keys(rosters || {}).sort().filter(d => !todayDate || d <= todayDate); if (!ds.length) return null;
   const wd = workDay(now), past = ds.filter(d => d <= wd);
   return rosters[past.length ? past[past.length - 1] : ds[ds.length - 1]];
+}
+// Does this roster's grid run at `now`? (a day's roster goes on until 6:00 the next morning)
+function covers(roster, now) {
+  const ts = (roster && roster.slots || []).map(x => x.t); if (!ts.length) return false;
+  const r = nowRel(roster, now); return r >= Math.min(...ts) && r < Math.max(...ts) + 30;
+}
+// The roster whose grid is running right now (for "All sectors": the night shift's roster until it ends at 6:00)
+function rosterAt(rosters, now, todayDate) {
+  const ds = Object.keys(rosters || {}).sort().filter(d => !todayDate || d <= todayDate);
+  for (const d of ds.reverse()) if (covers(rosters[d], now)) return rosters[d];
+  return null;
 }
 // Upcoming shifts of a quarter person from a date (inclusive)
 function shiftsOf(person, fromYmd) {
@@ -587,7 +599,7 @@ function mergeQuarters(list) {
   return { kind: 'quarter', months: [...months].sort(), persons: [...map.values()] };
 }
 return { tokens, parseRoster, parseQuarter, timeline, partners, onGrid, decodeCode, findPerson, fmt, toMin, nowRel, status, ymd, shiftsOf, mergeQuarters,
-  workDay, minsInto, pickRoster,
+  workDay, minsInto, pickRoster, covers, rosterAt,
   classifyDay, isWork, isTrainee, addDays, quarterOf, personDay, canSwapOn, isInstructor, isSup, swapBlock, canTake, loadedDates, newProblems, swapsForDay, swapsBetween, findMe, rosterIsMe };
 }
 
@@ -805,7 +817,7 @@ function today(){
   const e=sel;let h=header(e?e.label.split(' ')[0]:'Today');
   if(!e)return h+diag(true)+'<div class="card">Your name was not found in the files. <a href="#" data-act="mepage">Pick it again</a>.</div>';
   const isToday=R&&R.date===TODAY();
-  if(R&&!isToday)h+='<div class="warn">This roster is for '+R.date.split('-').reverse().join('.')+', not today.</div>';
+  if(R&&!isToday)h+=R.date===S.todayDate&&R.date===P.addDays(TODAY(),-1)?'<div class="meta" style="margin:0 2px 8px">Today’s roster isn’t out yet – showing '+R.date.split('-').reverse().join('.')+' until PDSO switches</div>':'<div class="warn">This roster is for '+R.date.split('-').reverse().join('.')+', not today.</div>';
   const nums=numsOf(e);
   if(!R||!nums.length){
     // Not on the grid today (day off, leave, TM, no roster yet): show who works and the open sectors instead
@@ -877,17 +889,27 @@ function scheduleToday(){
   return '<h2>Working today (schedule)</h2><div class="card">'+ss.map(s=>'<div class="row"><span class="t"><b style="color:var(--fg)">'+fmt(s)+'</b>–'+fmt(by[s][0][1].end)+'<br><span class="sub">'+by[s].length+'</span></span><span>'+
     by[s].sort((a,b)=>qname(a[0]).localeCompare(qname(b[0]),'pl')).map(([p])=>'<span class="pill'+(p===meQ?' me':isFriend(p)?' fr':'')+'" data-act="view" data-k="'+esc(qkey(p))+'">'+esc(nm2(p))+'</span>').join('')+'</span></div>').join('')+'</div>';
 }
+// "All sectors" uses the roster whose grid is running now: after a new roster comes out, the previous one's
+// night shift still runs until 6:00, so its grid stays until then.
+let sectFor=null;
+const gridRoster=()=>S.rosterNow&&P.covers(S.rosterNow,NOW)?S.rosterNow:R;
 function sectorsNow(){
-  if(!R)return'';
+  const RS=gridRoster();if(!RS)return'';
+  const key=RS.date+'|'+RS.printed;if(sectFor!==key){sectFor=key;sectT=null;sectManual=false}
+  const keep=R;R=RS;
+  try{
   const times=R.slots.filter(s=>Object.keys(s.cells).length).map(s=>s.t);
   const r=rel();if(sectT==null)sectT=times.filter(t=>t<=r).pop()??times[0];
   const s=R.slots.find(x=>x.t===sectT);if(!s)return'';
   let h='<h2>All sectors</h2><div class="card"><div class="top"><a class="btn" href="#" data-act="step" data-n="-1">‹</a><b>'+fmt(sectT)+'–'+fmt(sectT+30)+(s.mapa?' · '+esc(s.mapa):'')+'</b><a class="btn" href="#" data-act="step" data-n="1">›</a></div><div class="grid2"><div></div><div class="sub">EC</div><div class="sub">PC</div>';
   for(const sec of R.sectors){const c=s.cells[sec];if(!c)continue;h+='<div class="sec">'+sec+'</div><div>'+c.EC.map(whoGrid).join(', ')+'</div><div>'+c.PC.map(whoGrid).join(', ')+'</div>'}
   h+='</div>'+(s.dysp.length?'<div class="sub" style="margin-top:8px">Free (DYSP): '+s.dysp.map(gridName).join(', ')+'</div>':'')+'</div>';
-  return h;
+      if(RS!==keep)h+='<div class="meta" style="margin:-6px 2px 10px">Still the '+RS.date.split('-').reverse().join('.')+' roster – its night shift runs until 6:00</div>';
+    else if(!P.covers(RS,NOW)&&rel()>0&&R.slots.length&&rel()>=R.slots[R.slots.length-1].t+30)h+='<div class="meta" style="margin:-6px 2px 10px">This roster ended at 6:00 – the new one isn’t out yet</div>';
+    return h;
+  }finally{R=keep}
 }
-function stepT(d){sectManual=true;const times=R.slots.filter(s=>Object.keys(s.cells).length).map(s=>s.t);const i=times.indexOf(sectT)+d;if(i>=0&&i<times.length)sectT=times[i]}
+function stepT(d){sectManual=true;const times=gridRoster().slots.filter(s=>Object.keys(s.cells).length).map(s=>s.t);const i=times.indexOf(sectT)+d;if(i>=0&&i<times.length)sectT=times[i]}
 
 function dayText(s){ // one schedule day for lists
   if(s.type==='shift')return '<b>'+fmt(s.start)+'–'+fmt(s.end)+'</b>';
@@ -1289,8 +1311,9 @@ function apply(state, res) {
   const errors = [];
   if (res.roster && res.roster.pdf && res.roster.data.date) {
     state.rosters = keepRosters(state, res.roster.data);
+    state.todayDate = res.roster.data.date;   // what PDSO's "today" file serves right now
     if (res.tomorrow && res.tomorrow.pdf && res.tomorrow.data.date === P.addDays(res.roster.data.date, 1)) state.rosters = keepRosters(state, res.tomorrow.data);
-    state.roster = P.pickRoster(state.rosters, new Date());
+    state.roster = P.pickRoster(state.rosters, new Date(), state.todayDate);
   } else errors.push('Could not read today’s roster' + (res.roster && res.roster.error ? ': ' + res.roster.error : '') + ' – see Log.');
   const qs = QUARTERS.map(([k]) => res[k]).filter(r => r && r.pdf).map(r => r.data);
   if (qs.length) state.quarter = P.mergeQuarters(qs);
@@ -1614,7 +1637,7 @@ const PLACEHOLDER = '<!doctype html><html><head><meta name="viewport" content="w
 async function runApp() {
   const state = readJSON('state.json', { roster: null, quarter: null, errors: [] });
   delete state.now; delete state.needLogin;
-  if (state.rosters) state.roster = P.pickRoster(state.rosters, new Date()) || state.roster;
+  if (state.rosters) state.roster = P.pickRoster(state.rosters, new Date(), state.todayDate) || state.roster;
   const wv = new WebView();            // the screen you see
   let busy = false, onUI = false, pageReady = false, mode = 'app', poll = null, sawMicrosoft = false, backAt = 0;
   const LOG = [];
@@ -1625,6 +1648,8 @@ async function runApp() {
   };
   const payload = (extra) => {
     state.autoSync = settings.autoSync; state.me = settings.me || null; state.group = settings.group || null; state.offTab = !!settings.offTab; state.friendsOn = !!settings.friendsOn; state.friends = settings.friends || []; state.offLimit = settings.offLimit || 1080; state.log = LOG.slice();
+    if (state.rosters) state.roster = P.pickRoster(state.rosters, new Date(), state.todayDate) || state.roster;
+    { const rn = state.rosters && P.rosterAt(state.rosters, new Date(), state.todayDate); state.rosterNow = rn && state.roster && rn.date !== state.roster.date ? rn : null; }
     state.version = fmtVersion(VERSION); state.updToken = Keychain.contains(TOKEN_KEY); state.updError = settings.updateError || null;
     return { ...state, errors: [...(state.errors || []), ...(extra || [])] };
   };
@@ -1761,7 +1786,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026121002;
+const VERSION = 2026121301;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
@@ -1854,7 +1879,7 @@ async function runWidget() {
   const txt = (stack, s, size, color, bold) => { const t = stack.addText(s); t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); if (!acc) t.textColor = color; t.lineLimit = 1; t.minimumScaleFactor = 0.6; return t; };
 
   const now = new Date(), wd = P.workDay(now);
-  if (state.rosters) state.roster = P.pickRoster(state.rosters, now) || state.roster;
+  if (state.rosters) state.roster = P.pickRoster(state.rosters, now, state.todayDate) || state.roster;
   const R = state.roster;
   const rosterToday = R && R.date === wd;
   const ME_ = settings.me, meName = ME_ ? ME_.surname : 'PDSO';
