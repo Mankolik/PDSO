@@ -98,11 +98,12 @@ function parseRoster(items) {
     const time = rowTime(t.y); if (time == null) continue;
     // positions are numbers; TMs are written as tm1, tm2… instead
     if (t.x >= dyspX - 25 && /^((\d{1,3}|tm\d+),?)+$/i.test(t.s)) { slot(time).dysp.push(...t.s.toLowerCase().split(',').filter(Boolean)); continue; }
-    if (t.cx < gridX1 && /^(\d{1,3}|tm\d+)$/i.test(t.s)) {
+    // N (first half hour of a new roster): the previous night's controllers stay on until 6:30, same sector and role
+    if (t.cx < gridX1 && (/^(\d{1,3}|tm\d+)$/i.test(t.s) || t.s === 'N')) {
       const ci = colAt(t.cx); if (ci < 0) continue;
       const sec = sectors[Math.floor(ci / 2)]; if (!sec) continue;
       const c = slot(time).cells[sec] ||= { EC: [], PC: [] };
-      c[cols[ci].role].push(t.s.toLowerCase());
+      c[cols[ci].role].push(t.s === 'N' ? 'N' : t.s.toLowerCase());
     } else if (t.cx >= gridX1 && t.x < dyspX - 25 && t.x > mapaX - 25) {
       slot(time).mapa = (slot(time).mapa + ' ' + t.s).trim();
     }
@@ -892,6 +893,13 @@ function scheduleToday(){
 // "All sectors" uses the roster whose grid is running now: after a new roster comes out, the previous one's
 // night shift still runs until 6:00, so its grid stays until then.
 let sectFor=null;
+// "N" on a new roster's first half hour: whoever had that seat at the end of the previous day's roster (night shift until 6:30)
+function nightName(sec,role){
+  const nb=S.nightBefore&&S.nightBefore[R.date],c=nb&&nb.cells[sec],nums=c?c[role].filter(n=>n!=='N'):[];
+  if(!nums.length)return '<span class="sub">night shift</span>';
+  return nums.map(n=>{const p=nb.people.find(x=>x.num===n);const nm=p?p.name.split(' ')[0]:'#'+n;
+    return (p&&isMeName(p.name)?'<span class="men">'+esc(nm)+'</span>':esc(nm))+' <span class="sub">(N)</span>'}).join(', ');
+}
 const gridRoster=()=>S.rosterNow&&P.covers(S.rosterNow,NOW)?S.rosterNow:R;
 function sectorsNow(){
   const RS=gridRoster();if(!RS)return'';
@@ -902,7 +910,8 @@ function sectorsNow(){
   const r=rel();if(sectT==null)sectT=times.filter(t=>t<=r).pop()??times[0];
   const s=R.slots.find(x=>x.t===sectT);if(!s)return'';
   let h='<h2>All sectors</h2><div class="card"><div class="top"><a class="btn" href="#" data-act="step" data-n="-1">‹</a><b>'+fmt(sectT)+'–'+fmt(sectT+30)+(s.mapa?' · '+esc(s.mapa):'')+'</b><a class="btn" href="#" data-act="step" data-n="1">›</a></div><div class="grid2"><div></div><div class="sub">EC</div><div class="sub">PC</div>';
-  for(const sec of R.sectors){const c=s.cells[sec];if(!c)continue;h+='<div class="sec">'+sec+'</div><div>'+c.EC.map(whoGrid).join(', ')+'</div><div>'+c.PC.map(whoGrid).join(', ')+'</div>'}
+  const cellWho=(sec,role)=>n=>n==='N'?nightName(sec,role):whoGrid(n);
+  for(const sec of R.sectors){const c=s.cells[sec];if(!c)continue;h+='<div class="sec">'+sec+'</div><div>'+c.EC.map(cellWho(sec,'EC')).join(', ')+'</div><div>'+c.PC.map(cellWho(sec,'PC')).join(', ')+'</div>'}
   h+='</div>'+(s.dysp.length?'<div class="sub" style="margin-top:8px">Free (DYSP): '+s.dysp.map(gridName).join(', ')+'</div>':'')+'</div>';
       if(RS!==keep)h+='<div class="meta" style="margin:-6px 2px 10px">Still the '+RS.date.split('-').reverse().join('.')+' roster – its night shift runs until 6:00</div>';
     else if(!P.covers(RS,NOW)&&rel()>0&&R.slots.length&&rel()>=R.slots[R.slots.length-1].t+30)h+='<div class="meta" style="margin:-6px 2px 10px">This roster ended at 6:00 – the new one isn’t out yet</div>';
@@ -1650,6 +1659,13 @@ async function runApp() {
     state.autoSync = settings.autoSync; state.me = settings.me || null; state.group = settings.group || null; state.offTab = !!settings.offTab; state.friendsOn = !!settings.friendsOn; state.friends = settings.friends || []; state.offLimit = settings.offLimit || 1080; state.log = LOG.slice();
     if (state.rosters) state.roster = P.pickRoster(state.rosters, new Date(), state.todayDate) || state.roster;
     { const rn = state.rosters && P.rosterAt(state.rosters, new Date(), state.todayDate); state.rosterNow = rn && state.roster && rn.date !== state.roster.date ? rn : null; }
+    // who was on each seat at the end of the previous day's roster – an "N" on the new one means they're still there
+    state.nightBefore = {};
+    for (const r of [state.roster, state.rosterNow]) {
+      const pr = r && state.rosters && state.rosters[P.addDays(r.date, -1)];
+      if (pr && pr.slots.length) { const last = pr.slots.reduce((a, b) => (b.t > a.t && Object.keys(b.cells).length ? b : a), pr.slots[0]);
+        state.nightBefore[r.date] = { date: pr.date, cells: last.cells, people: pr.people.filter(p => Object.values(last.cells).some(c => c.EC.includes(p.num) || c.PC.includes(p.num))) }; }
+    }
     state.version = fmtVersion(VERSION); state.updToken = Keychain.contains(TOKEN_KEY); state.updError = settings.updateError || null;
     return { ...state, errors: [...(state.errors || []), ...(extra || [])] };
   };
@@ -1786,7 +1802,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026121301;
+const VERSION = 2026121302;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
