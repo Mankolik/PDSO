@@ -487,9 +487,13 @@ function parseQuarter(items) {
       while (words.length > 1 && (ROLE.has(words[0]) || words[0] === 'PK')) lead.push(words.shift());   // e.g. "RAD KOWALSKI" arriving as one chunk
       g.s = words.join(' '); g.role = [g.role, lead.join(' ')].filter(Boolean).join(' ');
     }
+    // person rows only – a wrapped role code on its own line (the "AS" under "OJT") isn't the next person
+    const rowsY = surnames.filter(g => !g.skip && !ROLE.has(g.s.trim()) && g.s.trim() !== 'PK').map(g => g.y);
     for (const sn of surnames.filter(g => !g.skip)) {
+      // the person's second line sits somewhere between this row and the next person's (10.0 pt below in one file, 10.6 in another)
+      const nextY = Math.min(...rowsY.filter(y => y > sn.y + 3), sn.y + 16);
       const st = [...its.filter(i => Math.abs(i.y - sn.y) < 1.5 && i.x < sn.x - 2 && !(sn.role && sn.role.split(' ').includes(i.s))).map(i => i.s.trim()), ...(sn.role ? [sn.role] : [])].join(' ');
-      const firstIt = its.find(i => i.y > sn.y + 3 && i.y < sn.y + 10 && i.x < nameXMax && i.x > sn.x - 2 && /^[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]/.test(i.s.trim()));
+      const firstIt = its.find(i => i.y > sn.y + 3 && i.y < nextY - 2 && i.x < nameXMax && i.x > sn.x - 2 && /^[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]/.test(i.s.trim()));
       const first = firstIt ? firstIt.s.trim() : '';
       const st2 = its.filter(i => firstIt && Math.abs(i.y - firstIt.y) < 1.5 && i.x < firstIt.x - 2).map(i => i.s.trim()).join(' ');
       if (!first && (ROLE.has(sn.s.trim()) || sn.s.trim().length <= 3)) continue;   // a wrapped role code ("AS" of OJT/AS), not a person
@@ -499,7 +503,9 @@ function parseQuarter(items) {
       const per = persons.get(key);
       seen.push([key, ym, p]);
       const mon = per.months[ym] ||= {};
-      const row2Y = firstIt ? firstIt.y : sn.y + 7;
+      // no first name? take the first line of anything below the codes, not a guess
+      const below = its.filter(i => i.y > sn.y + 3 && i.y < nextY - 2 && i.x > nameXMax && i.x < xMax).sort((a, b) => a.y - b.y)[0];
+      const row2Y = firstIt ? firstIt.y : below ? below.y : sn.y + 7;
       for (const it of its) {
         const isRow1 = Math.abs(it.y - sn.y) < 2, isRow2 = Math.abs(it.y - row2Y) < 2.5;
         if ((!isRow1 && !isRow2) || it.x < nameXMax || it.x > xMax) continue;
@@ -1807,7 +1813,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026121303;
+const VERSION = 2026121304;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
