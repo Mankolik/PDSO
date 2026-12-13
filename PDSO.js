@@ -262,11 +262,14 @@ const LEAVE = new Set(['w', 'wp', 'wk', 'wo', 'wż', 'uż', 'wz', 'uz', 'm', 't'
 // it has to fit between the day before and the day after, which the start-order rule already checks.
 const NONOP = new Set(['del', 'ref', 'ospa', 'wiml', 'mp', 'x',
   // the legend's "praca nieoperacyjna" list (trailing dots are stripped before matching)
-  'i21', 'egz', 'egza', 'capan', 'ase', 'ac', 'rek', 's', 'el', 'ygen', 'ojt', 'sk', 'tm', 'sesar', 'jr', 'sym', 'sms', 'bhp', 'kom', 'trm',
-  'cism', 'refas', 'ref.ojt', 'refojt', 'mon', 'mona', 'upr', 'upra', 'ct', 'refe', 'osti', 'tct', 'lsm', 'ae', 'ang', 'p.poż', 'o2',
+  'i21', 'capan', 'ase', 'ac', 'rek', 's', 'el', 'ygen', 'ojt', 'sk', 'tm', 'sesar', 'jr', 'sym', 'sms', 'bhp', 'kom', 'trm',
+  'cism', 'refas', 'ref.ojt', 'refojt', 'ct', 'refe', 'osti', 'tct', 'lsm', 'ae', 'ang', 'p.poż', 'o2',
   'ewak', 'itec', 'aman', 'kon', 'oat', 'sym.oat', 'exe', 'stdi', 'osl', 'str', 'insp', 'po', 'wr', 'gd', 'kk', 'll', 'nav', 'zzkrl', 'feed',
   'appgd', 'epra',   // working at another unit (Gdańsk approach / Radom tower)
   'pz', 'pzo']);     // work from home
+// The only notes that still mean working on position (monitored, licence check, exam – and their assessors):
+// counted as an operational shift, though never offered in swaps. ANY other note on a shift = non-operational work.
+const OPS_NOTES = new Set(['mon', 'mona', 'upr', 'upra', 'egz', 'egza']);
 const cleanTag = (s) => String(s || '').trim().toLowerCase().replace(/[.,;:]+$/, '');
 // → {type, start, end, code, tags, why}. type: shift | free | leave | nonop | unknown | none (month not loaded)
 function classifyDay(cell) {
@@ -277,13 +280,15 @@ function classifyDay(cell) {
   const words = [...tags.map(cleanTag), cleanTag(code)].filter(Boolean);
   const leave = words.find(t => LEAVE.has(t));
   if (leave) return { ...base, type: 'leave', start: null, end: null, why: leave };   // leave wins over a start time
-  const nonop = words.find(t => NONOP.has(t) || t.includes('/') || /^x\d+$/.test(t));   // y/…, s/…, us/… too; x4 = 4-hour training
+  const nonop = words.find(t => !OPS_NOTES.has(t) && (NONOP.has(t) || t.includes('/') || /^x\d+$/.test(t)));   // y/…, s/…, us/… too; x4 = 4-hour training
   if (nonop) return { ...base, type: 'nonop', why: nonop };
-  // Any other tag: keep the day what its code says, but flag it so the swap list can show a warning.
-  const odd = tags.map(cleanTag).find(Boolean);
-  const warn = odd ? { warn: odd } : {};
-  if (dec.off) return { ...base, type: 'free', ...warn };
-  if (dec.start != null) return { ...base, type: 'shift', ...warn };
+  const notes = tags.map(cleanTag).filter(Boolean), other = notes.find(t => !OPS_NOTES.has(t)), opsNote = notes.find(t => OPS_NOTES.has(t));
+  if (dec.start != null) {
+    if (other) return { ...base, type: 'nonop', why: other };            // a note we don't know is still non-operational work
+    return { ...base, type: 'shift', ...(opsNote ? { warn: opsNote } : {}) };   // mon / upr / egz: on position, but no swaps
+  }
+  const odd = other || opsNote;
+  if (dec.off) return { ...base, type: 'free', ...(odd ? { warn: odd } : {}) };   // a day off with a note isn't offered in swaps
   if (odd) return { ...base, type: 'unknown', why: odd };
   if (!code) return { ...base, type: 'free', why: 'blank' };   // an empty cell is a day off (dw/dn/dś are just named kinds of it)
   return { ...base, type: 'unknown', why: code };
@@ -1802,7 +1807,7 @@ async function runApp() {
 
 // ===================================================================== self-update from GitHub
 // Bump VERSION (yyyymmddNN) with every change pushed to the repo – the app and widget install anything newer.
-const VERSION = 2026121302;
+const VERSION = 2026121303;
 const UPDATE_REPO = 'Mankolik/PDSO', UPDATE_PATH = 'PDSO.js', UPDATE_BRANCH = 'main';
 const TOKEN_KEY = 'pdso_github_token';   // fine-grained GitHub token (Contents: read) for a private repo; kept in the Keychain
 const fmtVersion = (v) => { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} #${+s.slice(8)}`; };
